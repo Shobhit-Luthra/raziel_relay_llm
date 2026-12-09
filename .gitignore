@@ -1,0 +1,26 @@
+﻿# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Secretos - NUNCA subir
+.env
+.env.*
+keys/
+*.key
+*.pem
+
+# Memoria vectorial (pesa y se regenera)
+*.faiss
+*.pkl
+
+# Backups manuales (Git los reemplaza)
+*.bak
+*.bak2
+
+# VS Code y SO
+.vscode/
+.DS_Store
+Thumbs.db
+!.env.example

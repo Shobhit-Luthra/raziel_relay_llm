@@ -1,0 +1,23 @@
+# Raziel Relay LLM Dependencies
+# Following the Master Mandate: "All dependencies must serve the greater good"
+
+# Core AI Framework
+langchain-openai  # also used for free OpenAI-compatible providers (Groq, OpenRouter, Ollama)
+langgraph
+cryptography
+fastapi
+uvicorn
+python-dotenv
+
+# Academic Knowledge Verification
+# "Truth must be verifiable through multiple sources" - Master Mandate
+requests
+httpx
+semanticscholar
+arxiv
+scholarly
+
+# Vector Memory and Knowledge Persistence
+# "Knowledge must be remembered and retrieved efficiently" - Master Mandate
+faiss-cpu
+sentence-transformers

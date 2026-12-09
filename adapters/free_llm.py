@@ -1,0 +1,131 @@
+"""
+Free LLM providers for Raziel.
+
+Every provider listed here exposes an OpenAI-compatible endpoint, so a single
+client (langchain_openai.ChatOpenAI with a custom base_url) covers all of them.
+
+Each pipeline stage is configured independently through environment variables:
+
+    <STAGE>_PROVIDER   groq | openrouter | ollama | gemini   (default: groq)
+    <STAGE>_MODEL      model id for that provider            (default per stage)
+
+Stages:
+    CONTEXT   first pass: extracts context from the query    (was Gemini)
+    RESPONSE  builds the final answer                        (was GPT-4o)
+    REVIEW    optional reviewer that adds or approves        (was Claude)
+
+API keys:
+    GROQ_API_KEY        https://console.groq.com/keys          (free tier, no card)
+    OPENROUTER_API_KEY  https://openrouter.ai/keys             (use models ending in ":free")
+    GEMINI_API_KEY      https://aistudio.google.com/apikey     (free tier of AI Studio)
+    Ollama runs locally and needs no key (OLLAMA_BASE_URL to change the host).
+"""
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from typing import Optional
+
+from langchain_openai import ChatOpenAI
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ProviderSpec:
+    base_url: str
+    key_env: Optional[str]  # None = no key required (local)
+
+
+PROVIDERS: dict[str, ProviderSpec] = {
+    "groq": ProviderSpec("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    "openrouter": ProviderSpec("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    "gemini": ProviderSpec(
+        "https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY"
+    ),
+    "ollama": ProviderSpec("http://localhost:11434/v1", None),
+}
+
+DEFAULT_MODELS: dict[str, dict[str, str]] = {
+    "groq": {
+        "CONTEXT": "llama-3.1-8b-instant",
+        "RESPONSE": "llama-3.3-70b-versatile",
+        "REVIEW": "llama-3.3-70b-versatile",
+    },
+    "openrouter": {
+        "CONTEXT": "meta-llama/llama-3.3-70b-instruct:free",
+        "RESPONSE": "meta-llama/llama-3.3-70b-instruct:free",
+        "REVIEW": "meta-llama/llama-3.3-70b-instruct:free",
+    },
+    "gemini": {
+        "CONTEXT": "gemini-2.0-flash",
+        "RESPONSE": "gemini-2.0-flash",
+        "REVIEW": "gemini-2.0-flash",
+    },
+    "ollama": {
+        "CONTEXT": "llama3.2",
+        "RESPONSE": "llama3.2",
+        "REVIEW": "llama3.2",
+    },
+}
+
+
+@dataclass
+class StageModel:
+    stage: str
+    provider: str
+    model: str
+    llm: Optional[ChatOpenAI]
+    error: Optional[str] = None
+
+    @property
+    def available(self) -> bool:
+        return self.llm is not None
+
+    @property
+    def label(self) -> str:
+        return f"{self.provider}/{self.model}"
+
+
+def build_stage_model(stage: str, temperature: float = 0.7, max_tokens: Optional[int] = None) -> StageModel:
+    """Build the chat model for one pipeline stage from environment variables."""
+    stage = stage.upper()
+    provider = os.getenv(f"{stage}_PROVIDER", "groq").strip().lower()
+    spec = PROVIDERS.get(provider)
+    if spec is None:
+        msg = f"Unknown provider '{provider}' for {stage} (options: {', '.join(PROVIDERS)})"
+        logger.error(msg)
+        return StageModel(stage, provider, "", None, msg)
+
+    model = os.getenv(f"{stage}_MODEL") or DEFAULT_MODELS[provider][stage]
+
+    if spec.key_env:
+        api_key = os.getenv(spec.key_env)
+        if not api_key:
+            msg = f"{spec.key_env} not set - {stage} stage disabled"
+            logger.warning(msg)
+            return StageModel(stage, provider, model, None, msg)
+    else:
+        api_key = "ollama"  # the client requires a value; Ollama ignores it
+
+    base_url = spec.base_url
+    if provider == "ollama":
+        base_url = os.getenv("OLLAMA_BASE_URL", base_url)
+
+    try:
+        llm = ChatOpenAI(
+            model=model,
+            api_key=api_key,
+            base_url=base_url,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            timeout=60,
+            max_retries=2,
+        )
+        logger.info(f"{stage} stage ready: {provider}/{model}")
+        return StageModel(stage, provider, model, llm)
+    except Exception as e:  # pragma: no cover - construction rarely fails
+        msg = f"{stage} init failed: {type(e).__name__}: {e}"
+        logger.error(msg)
+        return StageModel(stage, provider, model, None, msg)
