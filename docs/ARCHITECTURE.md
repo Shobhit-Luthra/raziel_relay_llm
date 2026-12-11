@@ -235,10 +235,8 @@ Two things worth knowing:
 - For `SIMPLE` queries the response stage is skipped, so the **context model
   writes the final answer** (see stage 2 above). The cheap model answers
   directly.
-- `force_claude=True` forces the review stage on for any complexity that
-  reaches the `MYSTICAL` branch; it exists for testing. (As written,
-  `use_claude=True or force_claude` is always true for `MYSTICAL`, so the flag
-  currently has no effect.)
+- `force_claude=True` turns the review stage on for every complexity; it exists
+  for testing.
 
 The `tier` value ("free" or "premium") only affects the label and cost
 reporting in the API response. All providers are free, so `cost_usd` is always
